@@ -12,6 +12,10 @@ desktop.ini
 *.sln
 *.sw?
 
+# Environment files
+.env
+.env.*
+
 # Node / Scratch artifacts
 node_modules/
 npm-debug.log*

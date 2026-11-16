@@ -374,6 +374,7 @@ function buildParticles() {
 
   totalDuration = totalDurMs + 1200;
   T = 0;
+  needsRender = true;
 
   // Update HUD pill with particle count
   $('#hud-particles').textContent = `${P.length.toLocaleString()} dots`;
@@ -382,7 +383,11 @@ function buildParticles() {
 // ============================================================================
 // 6. RENDER LOOP & DRAWING
 // ============================================================================
+let needsRender = true;
+let lastDrawnT = -1;
 function drawParticles(t) {
+  needsRender = false;
+  lastDrawnT = t;
   const cellSize = parseInt(ui.cell.value, 10);
   const shape = ui.shape.value;
   const popMs = parseFloat(ui.pop.value) * 1000;
@@ -547,8 +552,12 @@ function animationLoop(timestamp) {
       if (T >= totalDuration) {
         handleAnimationNext();
       }
+      needsRender = true;
     }
-    drawParticles(Math.min(T, totalDuration));
+    const clampedT = Math.min(T, totalDuration);
+    if (needsRender || clampedT !== lastDrawnT) {
+      drawParticles(clampedT);
+    }
   }
 
   requestAnimationFrame(animationLoop);
@@ -557,7 +566,31 @@ function animationLoop(timestamp) {
 // ============================================================================
 // 7. RECORDING & 60 FPS VIDEO EXPORT
 // ============================================================================
+let recorderCancelled = false;
+function resetRecordButton() {
+  const btn = $('#rec');
+  if (!btn) return;
+  btn.disabled = false;
+  btn.innerHTML = `
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+      <span>Download 60 FPS Video</span>
+    `;
+}
+
+function stopActiveRecorder(cancel = true) {
+  if (!recorder) return;
+  recorderCancelled = cancel;
+  try {
+    if (recorder.state !== 'inactive') recorder.stop();
+  } catch (err) {
+    console.warn('Error stopping recorder', err);
+  }
+  recorder = null;
+  resetRecordButton();
+}
+
 function recordVideo() {
+  if (recorder) return;
   if (!window.MediaRecorder) {
     alert('Your browser does not support MediaRecorder video capture. Please use Chrome, Edge, or Safari.');
     return;
@@ -577,6 +610,7 @@ function recordVideo() {
   // Video track at full 60 FPS
   const videoStream = cv.captureStream(60);
   const chunks = [];
+  recorderCancelled = false;
 
   let mr;
   try {
@@ -594,17 +628,24 @@ function recordVideo() {
     if (e.data && e.data.size > 0) chunks.push(e.data);
   };
 
-  recorder.onstop = () => {
-    const blob = new Blob(chunks, { type: mimeType });
-    const filename = `popsel-${currentRatioKey.replace(':', 'x')}-${Date.now()}.${isMp4 ? 'mp4' : 'webm'}`;
-    saveFile(blob, filename);
+  recorder.onerror = err => {
+    console.warn('MediaRecorder error', err);
+    recorder = null;
+    resetRecordButton();
+    $('#msg-text').textContent = 'Video recording failed cleanly.';
+  };
 
-    btn.disabled = false;
-    btn.innerHTML = `
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
-      <span>Download 60 FPS Video</span>
-    `;
-    $('#msg-text').textContent = 'Popsel video exported successfully!';
+  recorder.onstop = () => {
+    const wasCancelled = recorderCancelled;
+    recorderCancelled = false;
+    recorder = null;
+    resetRecordButton();
+    if (!wasCancelled && chunks.length > 0) {
+      const blob = new Blob(chunks, { type: mimeType });
+      const filename = `popsel-${currentRatioKey.replace(':', 'x')}-${Date.now()}.${isMp4 ? 'mp4' : 'webm'}`;
+      saveFile(blob, filename);
+      $('#msg-text').textContent = 'Popsel video exported successfully!';
+    }
   };
 
   btn.disabled = true;
@@ -617,6 +658,7 @@ function recordVideo() {
   }
   T = 0;
   isPaused = false;
+  needsRender = true;
   recorder.start();
 }
 
@@ -643,6 +685,11 @@ const bsx = bsrc.getContext('2d');
 const baTiny = document.createElement('canvas');
 const baTx = baTiny.getContext('2d');
 let baAutoAnimId = null;
+let baCachedData = null;
+
+function invalidateBACache() {
+  baCachedData = null;
+}
 
 function initBeforeAfter() {
   ba.width = 720;
@@ -650,6 +697,7 @@ function initBeforeAfter() {
   bsrc.width = 720;
   bsrc.height = 720;
   baTx.imageSmoothingQuality = 'high';
+  invalidateBACache();
 
   const img = new Image();
   img.onload = () => {
@@ -658,6 +706,7 @@ function initBeforeAfter() {
     const w = img.width * k;
     const h = img.height * k;
     bsx.drawImage(img, (ba.width - w) / 2, (ba.height - h) / 2, w, h);
+    invalidateBACache();
     drawBA();
   };
   img.onerror = () => {
@@ -671,6 +720,7 @@ function initBeforeAfter() {
     bsx.beginPath();
     bsx.arc(500, 250, 110, 0, Math.PI * 2);
     bsx.fill();
+    invalidateBACache();
     drawBA();
   };
   img.src = 'assets/sample3.jpg';
@@ -703,7 +753,10 @@ function drawBA() {
     // Dot Matrix
     bx.fillStyle = '#0d0914';
     bx.fillRect(splitX, 0, ba.width - splitX, ba.height);
-    const imgData = bsx.getImageData(0, 0, ba.width, ba.height).data;
+    if (!baCachedData || baCachedData.width !== ba.width || baCachedData.height !== ba.height) {
+      baCachedData = bsx.getImageData(0, 0, ba.width, ba.height);
+    }
+    const imgData = baCachedData.data;
     for (let y = 0; y < ba.height; y += cellSize) {
       for (let x = Math.floor(splitX / cellSize) * cellSize; x < ba.width; x += cellSize) {
         const idx = (y * ba.width + x) * 4;
@@ -782,10 +835,25 @@ $('#ba-auto').onclick = () => {
 // File loaders
 const fileToImage = file => new Promise(resolve => {
   if (!file || !file.type.startsWith('image/')) return resolve(null);
+  const url = URL.createObjectURL(file);
   const img = new Image();
-  img.onload = () => resolve(img);
-  img.onerror = () => resolve(null);
-  img.src = URL.createObjectURL(file);
+  img.onload = () => {
+    try {
+      const tc = document.createElement('canvas');
+      const scale = Math.min(1, 96 / Math.max(img.width || 1, img.height || 1));
+      tc.width = Math.max(1, Math.round(img.width * scale));
+      tc.height = Math.max(1, Math.round(img.height * scale));
+      tc.getContext('2d').drawImage(img, 0, 0, tc.width, tc.height);
+      img._thumbSrc = tc.toDataURL('image/jpeg', 0.8);
+    } catch {}
+    URL.revokeObjectURL(url);
+    resolve(img);
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    resolve(null);
+  };
+  img.src = url;
 });
 
 async function handleSingleFile(file) {
@@ -807,7 +875,7 @@ function updateSlideThumbnails() {
   strip.innerHTML = '';
   slides.forEach((img, idx) => {
     const thumb = document.createElement('img');
-    thumb.src = img.src;
+    thumb.src = img._thumbSrc || img.src;
     thumb.className = `thumb-item ${idx === slideIdx ? 'active' : ''}`;
     thumb.onclick = () => {
       slideIdx = idx;
@@ -853,6 +921,7 @@ $('#slide-demo').onclick = () => {
 };
 
 $('#clear').onclick = () => {
+  stopActiveRecorder(true);
   slides = [];
   slideIdx = 0;
   updateSlideThumbnails();
@@ -868,6 +937,7 @@ $('#bafile').onchange = async e => {
     const w = img.width * k;
     const h = img.height * k;
     bsx.drawImage(img, (ba.width - w) / 2, (ba.height - h) / 2, w, h);
+    invalidateBACache();
     drawBA();
   }
 };
@@ -882,6 +952,7 @@ $('#ba-style').onchange = drawBA;
 // Mode Tabs
 $$('.tab-btn').forEach(btn => {
   btn.onclick = () => {
+    stopActiveRecorder(true);
     $$('.tab-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
 
@@ -972,6 +1043,7 @@ $$('.ba-sample-btn').forEach(btn => {
       const w = img.width * k;
       const h = img.height * k;
       bsx.drawImage(img, (ba.width - w) / 2, (ba.height - h) / 2, w, h);
+      invalidateBACache();
       drawBA();
     };
     img.src = sample;
@@ -989,19 +1061,24 @@ ui.dur.oninput = () => {
 };
 ui.pop.oninput = () => {
   $('#popv').textContent = `${ui.pop.value} s`;
+  needsRender = true;
 };
 ui.elastic.oninput = () => {
   const v = parseFloat(ui.elastic.value);
   $('#elasticv').textContent = v < 1.4 ? 'Soft' : v > 2.2 ? 'Hyper' : 'Medium';
+  needsRender = true;
 };
 ui.pattern.onchange = buildParticles;
-ui.shape.onchange = () => {};
+ui.shape.onchange = () => {
+  needsRender = true;
+};
 ui.fitMode.onchange = () => {
   if (curImg) fitImage(curImg);
   else renderDemoArtwork();
 };
 ui.bg.oninput = () => {
   $('#bg-hex').textContent = ui.bg.value;
+  needsRender = true;
 };
 
 // Play / Pause / Replay
@@ -1051,20 +1128,24 @@ $('#png').onclick = () => {
 };
 
 // Web Share API
-$('#share-btn').onclick = async () => {
+$('#share-btn').onclick = () => {
   if (navigator.share) {
-    try {
-      cv.toBlob(async blob => {
+    drawParticles(Math.min(T, totalDuration));
+    cv.toBlob(async blob => {
+      if (!blob) return;
+      try {
         const file = new File([blob], 'popsel-reveal.png', { type: 'image/png' });
         await navigator.share({
           title: 'Popsel',
           text: 'Check out this photo reveal made with Popsel!',
           files: [file]
         });
-      });
-    } catch (err) {
-      console.log('Share canceled or unsupported', err);
-    }
+      } catch (err) {
+        if (err && err.name !== 'AbortError') {
+          console.log('Share failed or unsupported', err);
+        }
+      }
+    });
   } else {
     // Fallback: download still PNG
     $('#png').click();
@@ -1177,6 +1258,12 @@ function encodeGif89a(width, height, frames, delayCentisec = 6) {
   }
 
   function getNearestPaletteIndex(r, g, b) {
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    if (maxC - minC <= 10) {
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      return 216 + Math.min(39, Math.max(0, Math.round((lum / 255) * 39)));
+    }
     const ri = Math.min(5, Math.round(r / 51));
     const gi = Math.min(5, Math.round(g / 51));
     const bi = Math.min(5, Math.round(b / 51));

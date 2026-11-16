@@ -37,7 +37,7 @@ Export your creations as **60 FPS MP4/WebM video**, **animated GIF stickers**, o
 | 🫧 **Pop Solo Mode** | Single photo pixel reveal with customizable particle physics, density, and animation speed |
 | 🎞️ **Slideshow Reel** | Queue multiple photos for a continuous story reel video with smooth transitions |
 | ↔️ **Before & After** | Interactive split-screen slider comparing the original photo with animated pixel art |
-| 🎨 **6 Aesthetic Filters** | Tokyo Cyberpunk, GameBoy 1989, Lofi Sunset, Cinema Noir, Matrix, and Vaporwave |
+| 🎨 **6 Aesthetic Filters** | Original, Cyberpunk Neon, 1989 GameBoy, Lofi Sunset, Cinema Noir, and Vaporwave |
 | ⚡ **7 Reveal Physics** | Random Scatter, Sweep Left-to-Right, Sweep Top-to-Bottom, Ripple Wave, Spiral Vortex, Shadows First, and Contour Outlines |
 | 🔷 **7 Geometric Dot Shapes** | Bubble Circle, Retro Square, Mosaic Diamond, Sci-Fi Hexagon, Sparkle Star, Crosshair Plus, and Heart |
 | 📐 **4 Aspect Ratios** | `9:16` Story/Reels/TikTok, `1:1` Square Feed, `4:5` Portrait, and `16:9` Widescreen |
