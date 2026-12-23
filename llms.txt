@@ -1,0 +1,14 @@
+# Popsel
+
+> Interactive pixel-reveal studio and generative HTML5 Canvas experience by Teja Priyan featuring procedural animations and responsive creative controls.
+
+## Live URLs
+- [Popsel Studio](https://popsel.vercel.app/)
+- [Source Code (GitHub)](https://github.com/TejaPriyan/Popsel)
+
+## Highlights
+- Real-time procedural pixel-art reveal effects rendered on HTML5 Canvas
+- Zero-install interactive browser art experience
+
+## Author
+- Teja Priyan — [GitHub](https://github.com/TejaPriyan)
